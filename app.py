@@ -1,39 +1,156 @@
+
 import streamlit as st
+import pandas as pd
+import plotly.express as px
+
+from data_engine import profile_data
+
 
 st.set_page_config(
-    page_title="DataPilot",
+    page_title="DataPilot | AI Data Scientist",
     page_icon="📊",
     layout="wide"
 )
 
-st.title("🚀 DataPilot")
-st.subheader("Your Autonomous AI Data Scientist")
+st.title("🚀 DataPilot",text_alignment="center")
+st.caption("Your Autonomous AI Data Scientist",text_alignment="center")
 
-st.write(
-    "Upload your dataset and let DataPilot "
-    "analyze it using AI and Data Science."
-)
+st.divider()
+
+st.header("Upload your dataset",text_alignment="center")
 
 uploaded_file = st.file_uploader(
-    "Upload CSV or Excel file",
+    "Choose a CSV or Excel file",
     type=["csv", "xlsx"]
 )
 
 if uploaded_file is not None:
-    if uploaded_file.name.endswith(".csv"):
-        import pandas as pd
-        df = pd.read_csv(uploaded_file)
-    else:
-        import pandas as pd
-        df = pd.read_excel(uploaded_file)
 
-    st.success("Dataset uploaded successfully!")
+    try:
+        if uploaded_file.name.lower().endswith(".csv"):
+            df = pd.read_csv(uploaded_file)
+        else:
+            df = pd.read_excel(uploaded_file)
 
-    st.subheader("Dataset Preview")
-    st.dataframe(df.head())
+        if df.empty:
+            st.warning("Your uploaded dataset is empty.")
+            st.stop()
 
-    col1, col2, col3 = st.columns(3)
+        st.success("Dataset uploaded successfully!")
 
-    col1.metric("Rows", df.shape[0])
-    col2.metric("Columns", df.shape[1])
-    col3.metric("Missing Values", int(df.isnull().sum().sum()))
+        # Generate profile
+        profile = profile_data(df)
+
+        overview = profile["overview"]
+
+        # Dataset overview
+        st.header("📊 Dataset Overview")
+
+        col1, col2, col3, col4 = st.columns(4)
+
+        col1.metric("Total Rows", overview["total_rows"])
+        col2.metric("Total Columns", overview["total_columns"])
+        col3.metric("Duplicate Rows", overview["duplicate_rows"])
+        col4.metric(
+            "Memory Usage",
+            f'{overview["memory_usage"]} KB'
+        )
+
+        st.divider()
+
+        # Tabs
+        tab1, tab2, tab3, tab4, tab5 = st.tabs([
+            "Dataset Preview",
+            "Column Analysis",
+            "Missing Values",
+            "Statistics",
+            "Data Quality"
+        ])
+
+        with tab1:
+            st.subheader("Dataset Preview")
+            st.dataframe(df.head(20), use_container_width=True)
+
+        with tab2:
+            st.subheader("Column Information")
+            st.dataframe(
+                profile["columns"],
+                use_container_width=True,
+                hide_index=True
+            )
+
+        with tab3:
+            st.subheader("Missing Value Analysis")
+
+            missing_df = profile["missing"]
+
+            if missing_df.empty:
+                st.success("No missing values found!")
+            else:
+                st.dataframe(
+                    missing_df[
+                        ["Column", "Missing Values", "Missing (%)"]
+                    ],
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                fig = px.bar(
+                    missing_df,
+                    x="Column",
+                    y="Missing (%)",
+                    title="Missing Values by Column",
+                    text="Missing (%)"
+                )
+
+                st.plotly_chart(fig, use_container_width=True)
+
+        with tab4:
+            st.subheader("Numerical Statistics")
+
+            numeric_summary = profile["numeric_summary"]
+
+            if numeric_summary.empty:
+                st.info("No numerical columns found.")
+            else:
+                st.dataframe(
+                    numeric_summary,
+                    use_container_width=True
+                )
+
+            st.subheader("Categorical Statistics")
+
+            categorical_summary = profile["categorical_summary"]
+
+            if categorical_summary.empty:
+                st.info("No categorical columns found.")
+            else:
+                st.dataframe(
+                    categorical_summary,
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+        with tab5:
+            st.subheader("Data Quality Report")
+
+            st.write("**Duplicate Rows:**",
+                     overview["duplicate_rows"])
+
+            st.write("**Constant Columns:**")
+            if profile["constant_columns"]:
+                st.write(profile["constant_columns"])
+            else:
+                st.success("No constant columns found.")
+
+            st.write("**High-Cardinality Columns:**")
+            if profile["high_cardinality"]:
+                st.write(profile["high_cardinality"])
+            else:
+                st.success("No high-cardinality columns detected.")
+
+    except Exception as e:
+        st.error(f"Unable to process dataset: {e}")
+
+else:
+    st.info("Upload a CSV or Excel file to begin your analysis.")
