@@ -2,6 +2,14 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
+from eda_engine import (
+    correlation_heatmap,
+    distribution_charts,
+    boxplot_charts,
+    scatter_charts,
+    detect_outliers,
+    generate_eda_insights
+)
 
 from data_engine import profile_data
 
@@ -59,12 +67,13 @@ if uploaded_file is not None:
         st.divider()
 
         # Tabs
-        tab1, tab2, tab3, tab4, tab5 = st.tabs([
+        tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
             "Dataset Preview",
             "Column Analysis",
             "Missing Values",
             "Statistics",
-            "Data Quality"
+            "Data Quality",
+            "Exploratory Data Analysis"
         ])
 
         with tab1:
@@ -148,6 +157,110 @@ if uploaded_file is not None:
                 st.write(profile["high_cardinality"])
             else:
                 st.success("No high-cardinality columns detected.")
+        
+        with tab6:
+            st.header("🔍 Exploratory Data Analysis")
+
+            numeric_columns = df.select_dtypes(
+                include="number"
+            ).columns.tolist()
+
+            if not numeric_columns:
+                st.warning(
+                    "No numerical columns available for EDA."
+                )
+            else:
+                # 1. Automated insights
+                st.subheader("🤖 Automated EDA Insights")
+
+                insights = generate_eda_insights(df)
+
+                for insight in insights:
+                    st.info(insight)
+
+                st.divider()
+
+                # 2. Correlation heatmap
+                st.subheader("📊 Correlation Analysis")
+
+                heatmap = correlation_heatmap(df)
+
+                if heatmap is not None:
+                    st.plotly_chart(
+                        heatmap,
+                        use_container_width=True
+                    )
+                else:
+                    st.info(
+                        "At least two numerical columns "
+                        "are required for correlation analysis."
+                    )
+
+                st.divider()
+
+                # 3. Distribution charts
+                st.subheader("📈 Numerical Distributions")
+
+                for col, fig in distribution_charts(df):
+                    with st.expander(
+                        f"Distribution: {col}",
+                        expanded=False
+                    ):
+                        st.plotly_chart(
+                            fig,
+                            use_container_width=True
+                        )
+
+                st.divider()
+
+                # 4. Box plots
+                st.subheader("📦 Outlier Visualization")
+
+                for col, fig in boxplot_charts(df):
+                    with st.expander(
+                        f"Box Plot: {col}",
+                        expanded=False
+                    ):
+                        st.plotly_chart(
+                            fig,
+                            use_container_width=True
+                        )
+
+                # 5. Outlier summary
+                st.subheader("Outlier Detection Summary")
+
+                outlier_df = detect_outliers(df)
+
+                if not outlier_df.empty:
+                    st.dataframe(
+                        outlier_df,
+                        use_container_width=True,
+                        hide_index=True
+                    )
+
+                st.divider()
+
+                # 6. Scatter plots
+                st.subheader("🔗 Variable Relationships")
+
+                scatter_results = scatter_charts(df)
+
+                if scatter_results:
+                    for x_col, y_col, fig in scatter_results:
+                        with st.expander(
+                            f"{x_col} vs {y_col}",
+                            expanded=False
+                        ):
+                            st.plotly_chart(
+                                fig,
+                                use_container_width=True
+                            )
+                else:
+                    st.info(
+                        "At least two numerical columns "
+                        "are required for scatter plots."
+                    )
+
 
     except Exception as e:
         st.error(f"Unable to process dataset: {e}")
