@@ -12,6 +12,11 @@ from eda_engine import (
 )
 
 from data_engine import profile_data
+from data_quality_engine import (
+    analyze_data_quality,
+    get_cleaning_suggestions,
+    clean_dataset
+)
 
 
 st.set_page_config(
@@ -67,13 +72,14 @@ if uploaded_file is not None:
         st.divider()
 
         # Tabs
-        tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
+        tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs([
             "Dataset Preview",
             "Column Analysis",
             "Missing Values",
             "Statistics",
             "Data Quality",
-            "Exploratory Data Analysis"
+            "Exploratory Data Analysis",
+            "Data Cleaning"
         ])
 
         with tab1:
@@ -261,6 +267,128 @@ if uploaded_file is not None:
                         "are required for scatter plots."
                     )
 
+        with tab7 :
+
+            st.header("Data Quality & Cleaning")
+
+            st.subheader("1. Data Quality Report")
+
+            quality_report = analyze_data_quality(df)
+
+            if quality_report.empty:
+                st.success("No issues detected by the current quality checks.")
+            else:
+                st.dataframe(
+                    quality_report,
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+            st.divider()
+
+            st.subheader("2. Recoomended Cleaning Operations")
+
+            suggestions = get_cleaning_suggestions(df)
+
+            if suggestions:
+                for suggestion in suggestions:
+                    st.info(suggestion)
+            else:
+                st.success("No cleaning suggestions at this time.")
+
+            st.divider()
+
+            st.subheader("3. Configure Data Cleaning")
+
+            remove_duplicates = st.checkbox(
+                "Remove duplicate rows"
+            )
+
+            trim_whitespace = st.checkbox(
+                "Remove leading and trailing whitespace"
+            )
+
+            convert_empty = st.checkbox(
+                "Convert empty strings into missing values"
+            )
+
+            replace_infinite = st.checkbox(
+                "replace infinite values with missing values"
+            )
+
+            drop_empty_rows = st.checkbox(
+                "Remove completely empty rows"
+            )
+
+            numeric_strategy = st.selectbox(
+                "Numerical missing value strategy",
+                ["None","median","mean"]
+            )
+
+            categorical_strategy = st.selectbox(
+                "Categorical missing value strategy.",
+                ["None","Mode"]
+            )
+
+            if st.button("Apply Cleaning", type="primary"):
+
+                cleaned_df, cleaning_log = clean_dataset(
+                    df,
+                    remove_duplicates=remove_duplicates,
+                    trim_whitespace=trim_whitespace,
+                    convert_empty_to_missing=convert_empty,
+                    replace_infinite=replace_infinite,
+                    drop_empty_rows=drop_empty_rows,
+                    numeric_strategy=(
+                        None if numeric_strategy == "None"
+                        else numeric_strategy.lower()
+                    ),
+                    categorical_strategy=(
+                        None if categorical_strategy == "None"
+                        else categorical_strategy.lower()
+                    )
+                )
+                st.session_state["cleaned_df"] = cleaned_df
+                st.session_state["cleaning_log"] = cleaning_log
+
+                st.success("Data Cleaning Completed")
+
+            if  "cleaned_df" in st.session_state:
+
+                st.divider()
+
+                st.subheader("4. Cleaned Dataset")
+
+                cleaned_df = st.session_state["cleaned_df"]
+
+                st.dataframe(
+                    cleaned_df,
+                    use_container_width=True
+                )
+
+                st.subheader("Cleaning Operations Log")
+
+                cleaning_log = st.session_state["cleaning_log"]
+
+                if cleaning_log.empty:
+                    st.info("No cleaning operations were necessary.")
+                else:
+                    st.dataframe(
+                        cleaning_log,
+                        use_container_width=True,
+                        hide_index=True
+                    )
+
+                csv_data = cleaned_df.to_csv(
+                    index = False
+                ).encode("utf-8")
+
+                st.download_button(
+                    label="Download Cleaned CSV",
+                    data = csv_data,
+                    file_name="datapilot_cleaned_dataset.csv",
+                    mime = "text/csv"
+                )
 
     except Exception as e:
         st.error(f"Unable to process dataset: {e}")
